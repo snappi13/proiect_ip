@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Medii virtuale
+.venv/
+venv/
+env/
+
+# PyCharm
+.idea/
+
+# Sistem
+.DS_Store
+Thumbs.db
