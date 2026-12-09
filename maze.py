@@ -1,4 +1,4 @@
-# Cum se desenează labirintul pe ecran (2 caractere pe celulă, ca să arate pătrat)
+# Cum se desenează labirintul pe ecran 
 SCREEN = {
     "wall": "██",   # ██
     "free": "  ",
@@ -33,6 +33,9 @@ class Maze:
     def is_wall(self, r, c):
         return self.grid[r][c] == 1
 
+    def on_border(self, r, c):
+        return r == 0 or c == 0 or r == self.rows - 1 or c == self.cols - 1
+
     def validate(self):
         if len(self.grid) != self.rows:
             raise ValueError("Numărul de rânduri nu corespunde dimensiunii declarate")
@@ -50,6 +53,8 @@ class Maze:
         for name, (r, c) in (("S", self.start), ("E", self.exit)):
             if not self.in_bounds(r, c) or self.is_wall(r, c):
                 raise ValueError(name + " trebuie să fie pe o celulă liberă din labirint")
+            if not self.on_border(r, c):
+                raise ValueError(name + " trebuie să fie pe marginea labirintului (intrare / ieșire)")
         if self.start == self.exit:
             raise ValueError("S și E nu pot fi în aceeași poziție")
         return True

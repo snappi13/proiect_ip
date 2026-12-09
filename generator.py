@@ -2,10 +2,6 @@ import random
 
 from maze import Maze
 
-# Nivelurile de dificultate. Totul e aleator în limitele de aici:
-#   rows / cols - intervalul din care se alege mărimea (numere impare)
-#   exit_min    - cât de departe de S e pus E: 0.85 înseamnă că E ajunge doar
-#                 în celulele aflate la cel puțin 85% din cea mai mare distanță de S
 LEVELS = [
     {"key": "usor", "name": "Ușor", "rows": (9, 13), "cols": (11, 17), "exit_min": 0.3},
     {"key": "mediu", "name": "Mediu", "rows": (15, 21), "cols": (21, 29), "exit_min": 0.6},
@@ -21,30 +17,44 @@ def random_odd(low, high):
     return random.randrange(low, high + 1, 2)
 
 
+def border_doors(rows, cols):
+    """Locurile din peretele exterior unde se poate deschide o ușă, grupate pe laturi.
+    Fiecare ușă e o pereche (ușa, celula din interior lipită de ea)."""
+    return {
+        "sus": [((0, c), (1, c)) for c in range(1, cols, 2)],
+        "jos": [((rows - 1, c), (rows - 2, c)) for c in range(1, cols, 2)],
+        "stânga": [((r, 0), (r, 1)) for r in range(1, rows, 2)],
+        "dreapta": [((r, cols - 1), (r, cols - 2)) for r in range(1, rows, 2)],
+    }
+
+
 def generate(rows, cols, exit_min=0.5):
     """Construiește un labirint perfect (exact un drum între oricare două celule)
-    prin DFS cu stivă. Întoarce (maze, path), unde path e drumul de la S la E."""
+    prin DFS cu stivă. S și E sunt uși în peretele exterior (intrarea și ieșirea).
+    Întoarce (maze, path), unde path e drumul de la S la E."""
     if rows < 5 or cols < 5 or rows % 2 == 0 or cols % 2 == 0:
         raise ValueError("Dimensiunile trebuie să fie numere impare, de cel puțin 5")
 
     maze = Maze()
     maze.rows = rows
     maze.cols = cols
-    maze.grid = [[1] * cols for _ in range(rows)]  # la început totul e perete
+    maze.grid = [[1] * cols for _ in range(rows)]  # perete de la inceput
 
-    # Celulele stau pe coordonate impare; S pornește dintr-una aleasă la întâmplare
-    cells = [(r, c) for r in range(1, rows, 2) for c in range(1, cols, 2)]
-    start = random.choice(cells)
+    # Pornirea DFS de langa celula de langa S
+    doors = border_doors(rows, cols)
+    start_side = random.choice(list(doors))
+    start_door, start = random.choice(doors[start_side])
+    maze.grid[start_door[0]][start_door[1]] = 0
     maze.grid[start[0]][start[1]] = 0
 
-    parent = {start: None}  # din ce celulă am ajuns în fiecare celulă
-    depth = {start: 0}      # la câte celule distanță de S e fiecare celulă
+    parent = {start: None}  
+    depth = {start: 0}     
     stack = [start]
 
     while stack:
         r, c = stack[-1]
 
-        # Vecinii la 2 pași care sunt încă perete (deci nevizitați)
+        # Vecinii la 2 pași care inca nu au fost parcursi
         neighbors = []
         for dr, dc in STEPS:
             nr, nc = r + dr, c + dc
@@ -59,16 +69,23 @@ def generate(rows, cols, exit_min=0.5):
             depth[(nr, nc)] = depth[(r, c)] + 1
             stack.append((nr, nc))
         else:
-            stack.pop()  # fundătură: ne întoarcem la celula anterioară
+            stack.pop()  # ne întoarcem la celula anterioară
 
-    # E: o celulă aleatoare, dar destul de departe de S (în funcție de nivel)
-    max_depth = max(depth.values())
-    far_cells = [cell for cell, d in depth.items() if d > 0 and d >= max_depth * exit_min]
-    maze.start = start
-    maze.exit = random.choice(far_cells)
+    # 
+    exit_doors = [door for side, side_doors in doors.items() if side != start_side
+                  for door in side_doors]
+    max_depth = max(depth[inside] for _, inside in exit_doors)
+    far_doors = [(door, inside) for door, inside in exit_doors
+                 if depth[inside] > 0 and depth[inside] >= max_depth * exit_min]
+    exit_door, exit_inside = random.choice(far_doors)
+    maze.grid[exit_door[0]][exit_door[1]] = 0
+
+    maze.start = start_door
+    maze.exit = exit_door
     maze.validate()
 
-    return maze, build_path(parent, maze.exit)
+    path = [start_door] + build_path(parent, exit_inside) + [exit_door]
+    return maze, path
 
 
 def build_path(parent, end):
