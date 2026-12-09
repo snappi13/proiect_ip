@@ -1,0 +1,94 @@
+import random
+
+from maze import Maze
+
+# Nivelurile de dificultate. Totul e aleator în limitele de aici:
+#   rows / cols - intervalul din care se alege mărimea (numere impare)
+#   exit_min    - cât de departe de S e pus E: 0.85 înseamnă că E ajunge doar
+#                 în celulele aflate la cel puțin 85% din cea mai mare distanță de S
+LEVELS = [
+    {"key": "usor", "name": "Ușor", "rows": (9, 13), "cols": (11, 17), "exit_min": 0.3},
+    {"key": "mediu", "name": "Mediu", "rows": (15, 21), "cols": (21, 29), "exit_min": 0.6},
+    {"key": "greu", "name": "Greu", "rows": (25, 31), "cols": (31, 39), "exit_min": 0.85},
+]
+
+# Pași de câte 2: de la o celulă la celula vecină, peste peretele dintre ele
+STEPS = [(-2, 0), (2, 0), (0, -2), (0, 2)]
+
+
+def random_odd(low, high):
+    """Un număr impar aleator între low și high (low trebuie să fie impar)."""
+    return random.randrange(low, high + 1, 2)
+
+
+def generate(rows, cols, exit_min=0.5):
+    """Construiește un labirint perfect (exact un drum între oricare două celule)
+    prin DFS cu stivă. Întoarce (maze, path), unde path e drumul de la S la E."""
+    if rows < 5 or cols < 5 or rows % 2 == 0 or cols % 2 == 0:
+        raise ValueError("Dimensiunile trebuie să fie numere impare, de cel puțin 5")
+
+    maze = Maze()
+    maze.rows = rows
+    maze.cols = cols
+    maze.grid = [[1] * cols for _ in range(rows)]  # la început totul e perete
+
+    # Celulele stau pe coordonate impare; S pornește dintr-una aleasă la întâmplare
+    cells = [(r, c) for r in range(1, rows, 2) for c in range(1, cols, 2)]
+    start = random.choice(cells)
+    maze.grid[start[0]][start[1]] = 0
+
+    parent = {start: None}  # din ce celulă am ajuns în fiecare celulă
+    depth = {start: 0}      # la câte celule distanță de S e fiecare celulă
+    stack = [start]
+
+    while stack:
+        r, c = stack[-1]
+
+        # Vecinii la 2 pași care sunt încă perete (deci nevizitați)
+        neighbors = []
+        for dr, dc in STEPS:
+            nr, nc = r + dr, c + dc
+            if 0 < nr < rows - 1 and 0 < nc < cols - 1 and maze.grid[nr][nc] == 1:
+                neighbors.append((nr, nc))
+
+        if neighbors:
+            nr, nc = random.choice(neighbors)
+            maze.grid[(r + nr) // 2][(c + nc) // 2] = 0  # spargem peretele dintre ele
+            maze.grid[nr][nc] = 0
+            parent[(nr, nc)] = (r, c)
+            depth[(nr, nc)] = depth[(r, c)] + 1
+            stack.append((nr, nc))
+        else:
+            stack.pop()  # fundătură: ne întoarcem la celula anterioară
+
+    # E: o celulă aleatoare, dar destul de departe de S (în funcție de nivel)
+    max_depth = max(depth.values())
+    far_cells = [cell for cell, d in depth.items() if d > 0 and d >= max_depth * exit_min]
+    maze.start = start
+    maze.exit = random.choice(far_cells)
+    maze.validate()
+
+    return maze, build_path(parent, maze.exit)
+
+
+def build_path(parent, end):
+    """Drumul de la S la `end`, cu tot cu pereții sparți dintre celule."""
+    cells = []
+    cell = end
+    while cell is not None:
+        cells.append(cell)
+        cell = parent[cell]
+    cells.reverse()
+
+    path = [cells[0]]
+    for (r1, c1), (r2, c2) in zip(cells, cells[1:]):
+        path.append(((r1 + r2) // 2, (c1 + c2) // 2))
+        path.append((r2, c2))
+    return path
+
+
+def generate_level(level):
+    """Generează un labirint de mărime aleatoare pentru nivelul dat."""
+    rows = random_odd(*level["rows"])
+    cols = random_odd(*level["cols"])
+    return generate(rows, cols, level["exit_min"])
