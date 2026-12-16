@@ -51,7 +51,7 @@ ROUTES = [
 
 # Etapele animației, în secunde: se sapă culoarul, se trage linia, stă (hold),
 # se șterge linia, pauză, culoarul se umple la loc, pauză, apoi de la capăt.
-DIG, DRAW, ERASE, REST, FILL, SOLID = 1.8, 2.6, 1.4, 0.8, 1.5, 0.4
+DIG, DRAW, ERASE, REST, FILL, SOLID = 2.6, 3.8, 2.0, 0.8, 2.2, 0.4
 
 
 def ease(x):

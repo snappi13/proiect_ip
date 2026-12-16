@@ -1,25 +1,25 @@
 """Culorile celor două teme și fontul aplicației."""
 from tkinter import font
 
-FONTS = ["Arial Narrow", "Liberation Sans Narrow", "Arial"]  # primul găsit pe calculator
+FONTS = ["Arial Narrow", "Liberation Sans Narrow", "Arial"] 
 
 THEMES = {
     "white": {
         "bg": "#fafaf9",
-        "block": "#dbdbdb",    # pereții din fundalul animat
+        "block": "#dbdbdb",    # peretii din fundalul animat
         "text": "#000000",
-        "muted": "#8c8c8c",    # butoane dezactivate, text secundar
-        "accent": "#e41f2b",   # hover, opțiunea aleasă, traseul din fundal
+        "muted": "#8c8c8c",    # butoanele basic
+        "accent": "#e41f2b",   # butoanele active
         "maze": {
             "wall": "#222222",
             "free": "#ffffff",
-            "grid": "#dddddd",     # linia dintre celule
+            "grid": "#dddddd",     
             "start": "#2ecc71",
             "exit": "#e74c3c",
-            "path": "#3498db",     # drumul final - albastru
-            "visited": "#f9e79f",  # celule explorate - galben deschis
-            "head": "#e67e22",     # generare: celula în care se află DFS-ul - portocaliu
-            "stack": "#fad7a0",    # generare: celule aflate încă pe stivă - portocaliu deschis
+            "path": "#3498db",     # drumul final
+            "visited": "#f9e79f",  
+            "head": "#e67e22",     # celula unde este DFS-ul
+            "stack": "#fad7a0",    # celule care mai sunt pe stiva
         },
     },
     "dark": {

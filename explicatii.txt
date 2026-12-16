@@ -1,0 +1,399 @@
+MAZE SOLVER - EXPLICAȚII PENTRU ULTIMELE MODIFICĂRI
+Commit: 0da5d11 "Modificarea ui-ul si schimbul de pe poza pe format vectorizat"
+Pornire: python3 gui.py
+
+
+CUPRINS
+  1. Ce fișiere au fost modificate
+  2. Ce s-a schimbat pentru utilizator
+  3. Cum se leagă fișierele între ele
+  4. Cum funcționează, pe partea tehnică
+  5. Cum adaugi ceva
+  6. Cum scoți ceva
+  7. Valori pe care le poți regla
+  8. Limitări de știut
+
+
+======================================================================
+1. CE FIȘIERE AU FOST MODIFICATE
+======================================================================
+
+  background.py   NOU         fundalul animat al meniului
+  theme.py        NOU         culorile celor două teme și fontul
+  gui.py          MODIFICAT   aproape rescris: meniu, setări, joc, trecerea
+                              dintre ecrane
+  generator.py    MODIFICAT   puțin: notează ordinea pașilor, pentru animație
+
+  Neatinse: main.py, maze.py, solver.py
+
+
+======================================================================
+2. CE S-A SCHIMBAT PENTRU UTILIZATOR
+======================================================================
+
+  - Aplicația pornește cu un meniu: [GAME] [SETTINGS] [EXIT].
+  - Textul devine roșu când mouse-ul e pe el.
+  - Fundalul era o poză. Acum e desenat din forme și este animat.
+  - În SETTINGS se aleg tema, dificultatea, viteza și dacă se vede căutarea.
+  - Generarea labirintului este animată: se vede cum sapă DFS-ul.
+  - În joc au rămas [GENERATE] [SOLVE] [MENU].
+  - Labirintul își alege singur mărimea celulei, ca să încapă în fereastră.
+
+  Bug reparat: dacă apăsai "Generează" în timpul rezolvării, animația veche
+  continua peste labirintul nou și dădea eroare.
+
+
+======================================================================
+3. CUM SE LEAGĂ FIȘIERELE ÎNTRE ELE
+======================================================================
+
+  gui.py
+    |-- theme.py        ia culorile și fontul
+    |-- background.py   pornește și oprește fundalul din meniu
+    |-- generator.py    cere un labirint nou  --> maze.py (clasa Maze)
+    |-- solver.py       cere drumul de la S la E
+
+  Clasele din gui.py:
+
+    App          fereastra. Ține setările și schimbă ecranele.
+    Settings     valorile alese: theme, level, speed, show_solving.
+    MenuScreen   meniul principal și pagina de setări.
+    MazeApp      ecranul de joc.
+    TextButton   un text pe care se dă click, de forma [GAME].
+    Slider       linia cu punct roșu pentru viteză.
+
+  Ce se întâmplă când apeși [GAME]:
+
+    1. TextButton.click() apelează funcția primită la creare: App.show_game
+    2. App.open() închide meniul (close), care oprește și animația
+    3. App.open() creează MazeApp și îi dă același obiect Settings
+    4. MazeApp citește din Settings tema, nivelul și viteza
+
+  Settings este UN SINGUR obiect, dat mai departe fiecărui ecran. De aceea
+  ce alegi în meniu se vede imediat în joc.
+
+
+======================================================================
+4. CUM FUNCȚIONEAZĂ, PE PARTEA TEHNICĂ
+======================================================================
+
+--- 4.1 Animații în tkinter: after ---
+
+  Tkinter rulează o buclă (root.mainloop) care așteaptă click-uri și
+  redesenează fereastra. Dacă am face animația cu for și time.sleep, bucla
+  ar fi blocată și fereastra ar îngheța.
+
+  Soluția: facem un singur pas, apoi rugăm tkinter să ne cheme mai târziu.
+
+    def animate_path(self, i):
+        ... desenează celula i ...
+        self.job = self.root.after(delay, self.animate_path, i + 1)
+
+  after(ms, funcție, argumente) se întoarce imediat, iar între pași fereastra
+  poate răspunde la click-uri.
+
+  self.job ține minte pasul programat. stop_animation() îl anulează cu
+  after_cancel. Se apelează la începutul lui generate() și solve() și când
+  ieși din joc, ca să nu ruleze două animații deodată.
+
+--- 4.2 generator.py: ordinea pașilor ---
+
+  Regulile de generare NU s-au schimbat: totul pornește ca perete (1), apoi
+  DFS-ul cu stivă sapă celule (0), din 2 în 2.
+
+  Nou este parametrul opțional order. Dacă primește o listă, generate()
+  adaugă în ea fiecare celulă prin care trece DFS-ul, inclusiv întoarcerile:
+
+    A -> B -> C (fundătură) -> înapoi în B -> D
+    order = [A, B, C, B, D]
+
+  Fără order totul merge ca înainte, deci main.py nu a trebuit schimbat.
+
+  Important: labirintul e gata înainte să înceapă animația. Animația doar
+  reface pașii din order. În animate_generation:
+
+    - celula e nouă                -> DFS-ul înaintează
+      (celula din urmă devine portocaliu deschis = este pe stivă)
+    - celula e deja în self.opened -> DFS-ul se întoarce
+      (celula din urmă devine liberă = a ieșit de pe stivă)
+
+  Peretele dintre două celule este la mijlocul lor:
+    ((r1 + r2) // 2, (c1 + c2) // 2)
+
+--- 4.3 solver.py și rezolvarea ---
+
+  Solverul este neschimbat. bfs_with_order(maze) întoarce:
+    path   lista de celule (rând, coloană) de la S la E, sau None
+    order  celulele în ordinea în care au fost descoperite
+
+  SHOW SOLVING = ON    animate_visited colorează order, apoi animate_path
+                       colorează path.
+  SHOW SOLVING = OFF   path se desenează direct, fără animație.
+  BFS-ul rulează la fel în ambele cazuri. Diferă doar ce se vede.
+
+  Pauza dintre pași este 101 - speed milisecunde: viteza 70 înseamnă 31 ms,
+  viteza 100 înseamnă 1 ms. Generarea folosește jumătate din această pauză.
+
+--- 4.4 background.py: fundalul vectorial ---
+
+  O poză e făcută din pixeli și se strică atunci când o mărești. Aici
+  păstrăm doar coordonate, iar tkinter desenează formele la orice mărime.
+
+  Coordonatele sunt în CELULE, nu în pixeli. Fereastra are 36 x 20.25
+  celule. La redimensionare calculăm câți pixeli are o celulă:
+    unit = min(lățime / 36, înălțime / 20.25)
+
+  Datele sunt în două structuri:
+    BLOCKS   bucățile gri: din ce colț pornesc, mărimea și conturul
+    ROUTES   culoarele săpate în ele, linia roșie și punctele
+
+  Trucul de desen, de jos în sus:
+    1. un poligon gri plin                       (peretele)
+    2. o linie groasă cât o celulă, de culoarea
+       fundalului                                (culoarul "săpat")
+    3. o linie roșie subțire                     (traseul)
+    4. cercuri roșii                             (punctele)
+  Nu se sapă nimic de fapt: linia groasă acoperă griul.
+
+  Etapele unui traseu, care se repetă la nesfârșit:
+    DIG    2.6 s   se sapă culoarul
+    DRAW   3.8 s   se trage linia roșie
+    hold   3-6 s   stă pe loc (diferă la fiecare traseu)
+    ERASE  2.0 s   se șterge linia
+    REST   0.8 s   pauză
+    FILL   2.2 s   culoarul se umple la loc
+    SOLID  0.4 s   pauză, apoi de la capăt
+
+  Funcțiile importante:
+
+    state_at(t, hold)
+      Primește secunda t și spune ce parte din culoar și din linie se vede,
+      ca fracții între 0 și 1. (0, 0.5) înseamnă prima jumătate.
+
+    cut(points, start, end)
+      Taie bucata de traseu dintre două fracții. Exemplu: traseul
+      (1,1) -> (1,3) -> (3,3) are lungimea 4. cut(traseu, 0, 0.75) oprește
+      după 3 unități: (1,1) -> (1,3) -> (2,3).
+
+    ease(x) = x * x * (3 - 2 * x)
+      Face mișcarea să pornească și să se oprească lin.
+
+    Background.draw(t)
+      Desenează cadrul de la secunda t. Dacă un traseu nu s-a schimbat de la
+      cadrul trecut, îl sare, ca să consume mai puțin procesor.
+
+  Poziția depinde de timpul real, nu de numărul de cadre. Pe un calculator
+  lent animația sare cadre, dar durează la fel.
+
+--- 4.5 gui.py: butoane, setări, teme ---
+
+  TextButton este un text pe canvas cu trei evenimente:
+    <Enter>     mouse-ul a intrat  -> roșu
+    <Leave>     mouse-ul a ieșit   -> culoarea normală
+    <Button-1>  click              -> rulează funcția command
+
+  N-am folosit tk.Button pentru că pe Mac nu i se poate schimba culoarea de
+  fundal, deci nu ar fi mers cu tema dark.
+
+  Tot ce ține de pagina curentă a meniului are eticheta (tag) "page". Când
+  schimbi pagina, refresh() șterge doar "page" și desenează pagina nouă.
+  Fundalul nu are eticheta asta, deci animația nu se întrerupe.
+
+  Când alegi o opțiune, change(nume, valoare):
+    1. scrie valoarea în Settings (cu setattr)
+    2. recolorează fundalul
+    3. redesenează pagina, ca opțiunea aleasă să apară roșie, între [ ]
+
+  În draw_options apare  lambda value=value: ...
+  Fără value=value, toate butoanele ar folosi ultima valoare din for.
+
+  Temele: theme.py are dicționarul THEMES, cu aceleași chei în fiecare temă.
+  Codul cere colors["text"], nu "#000000", deci o temă nouă nu cere
+  modificări în restul codului.
+
+  Mărimea celulei în joc (fit_cell): cea mai mare celulă cu care încap toate
+  rândurile și coloanele, dar cel mult MAX_CELL pixeli.
+
+
+======================================================================
+5. CUM ADAUGI CEVA
+======================================================================
+
+Exemplele de mai jos au fost testate pe o copie a proiectului, fiecare
+separat.
+
+--- 5.1 Un buton nou în meniu ---
+
+  În gui.py, MenuScreen.draw_main, adaugi un rând în lista buttons:
+
+        buttons = [("GAME", self.on_game),
+                   ("SETTINGS", lambda: self.open_page(self.draw_settings)),
+                   ("ABOUT", self.show_about),
+                   ("EXIT", self.on_exit)]
+
+  și scrii funcția în aceeași clasă:
+
+    def show_about(self):
+        print("Proiect IP - Maze Solver")
+
+  Pentru centrare, în aceeași funcție schimbi (i - 1) cu (i - 1.5).
+  Regula: numărul scăzut este (câte butoane sunt - 1) / 2.
+
+--- 5.2 Un nivel de dificultate ---
+
+  În generator.py, în LEVELS:
+
+    {"key": "max", "name": "Maxim", "rows": (35, 41), "cols": (51, 61), "exit_min": 0.9},
+
+  În gui.py, numele afișat:
+
+    LEVEL_LABELS = {"usor": "EASY", "mediu": "MEDIUM", "greu": "HARD", "max": "MAX"}
+
+  Numerele de la rows și cols trebuie să fie impare. exit_min spune cât de
+  departe de S e pusă ieșirea (0.9 = cel puțin 90% din distanța maximă).
+  Alege un nume scurt, altfel rândul ajunge peste desenul din dreapta.
+  Consola (main.py) acceptă doar 1-3, deci acolo nivelul nu apare singur.
+
+--- 5.3 O temă nouă ---
+
+  În theme.py copiezi tot blocul "dark", îi pui alt nume, de exemplu "blue",
+  și schimbi culorile. Trebuie să rămână toate cheile, altfel apare KeyError.
+
+  În gui.py, MenuScreen.draw_settings:
+
+                          [("WHITE", "white"), ("DARK", "dark"), ("BLUE", "blue")])
+
+--- 5.4 O setare nouă (exemplu: generare cu sau fără animație) ---
+
+  Toate în gui.py.
+
+  a) În Settings.__init__, valoarea de pornire:
+
+        self.show_generation = True
+
+  b) În MenuScreen.draw_settings, înainte de butonul BACK, un rând nou:
+
+        self.draw_options(middle + 4.4 * unit, "SHOW BUILD", "show_generation",
+                          [("ON", True), ("OFF", False)])
+
+     și cobori puțin butonul BACK: middle + 6 devine middle + 6.6
+
+  c) În MazeApp.generate, ultima linie devine:
+
+        if self.settings.show_generation:
+            self.animate_generation(0, done_text)
+        else:
+            self.animate_generation(len(self.gen_order), done_text)
+
+     Pornind direct de la ultimul pas, animația se termină imediat.
+
+  Aceiași trei pași sunt buni pentru orice setare: valoare în Settings,
+  rând în draw_settings, folosire acolo unde contează.
+
+--- 5.5 O scurtătură de la tastatură ---
+
+  În gui.py, App.__init__, înainte de self.show_menu():
+
+        root.bind("<Escape>", lambda event: self.show_menu())
+
+--- 5.6 Alt algoritm de rezolvare ---
+
+  Scrii în solver.py o funcție care primește maze și întoarce (path, order),
+  ca bfs_with_order. Apoi în gui.py schimbi numele în două locuri: la import
+  și în MazeApp.solve. Animația merge fără alte modificări.
+
+  Pentru DFS, diferența față de BFS este stiva: stack.pop() în loc de
+  queue.popleft(). În labirinturile generate de noi există un singur drum
+  între S și E, deci BFS și DFS găsesc același drum. Diferă doar celulele
+  explorate.
+
+--- 5.7 O bucată nouă în fundal ---
+
+  În background.py, în BLOCKS:
+
+    "stânga-jos": {"size": (7, 5),
+                   "outline": [(0, 0), (7, 0), (7, 5), (0, 5)]},
+
+  și în ROUTES:
+
+    {"block": "stânga-jos", "delay": 1.0, "hold": 4.0,
+     "tunnels": [[(1, -0.1), (1, 3), (5, 3)]],
+     "line": [(1, 0), (1, 3), (5, 3)],
+     "dots": [(1, 0), (5, 3)]},
+
+  Reguli:
+    - numele bucății spune colțul: stânga/dreapta, apoi sus/jos
+    - perechile sunt (coloană, rând), numărate de la 0 din colțul bucății
+    - traseele merg doar orizontal sau vertical
+    - fiecare punct din dots trebuie să fie și în line
+
+
+======================================================================
+6. CUM SCOȚI CEVA
+======================================================================
+
+Regula generală, ca să nu rămână cod care cheamă ceva șters:
+  1. cauți numele în toate fișierele:  grep -n "nume" *.py
+  2. ștergi întâi locurile unde e folosit, apoi definiția
+  3. pornești aplicația și apeși pe toate butoanele
+
+--- 6.1 Un buton din meniu ---
+
+  Ștergi rândul lui din lista buttons (MenuScreen.draw_main) și refaci
+  centrarea. Cu două butoane, (i - 1) devine (i - 0.5).
+
+--- 6.2 O setare din meniu (exemplu: SPEED) ---
+
+  În MenuScreen.draw_settings ștergi linia cu draw_label(..., "SPEED") și tot
+  apelul Slider(...) de sub ea. Lasă self.speed în Settings: jocul îl
+  folosește, iar viteza rămâne mereu la valoarea de acolo (70).
+
+--- 6.3 Animația fundalului, cu desenul păstrat ---
+
+  În background.py, în Background.draw, imediat sub descrierea funcției:
+
+        t = 9
+
+  La secunda 9 toate traseele sunt complete, deci desenul rămâne fix.
+
+--- 6.4 Animația de generare ---
+
+  În MazeApp.generate, ultima linie devine:
+
+        self.animate_generation(len(self.gen_order), done_text)
+
+
+======================================================================
+7. VALORI PE CARE LE POȚI REGLA
+======================================================================
+
+  gui.py
+    START_WIDTH, START_HEIGHT   mărimea de pornire și minimă a ferestrei
+    MAX_CELL                    cea mai mare celulă de labirint, în pixeli
+    Settings.__init__           valorile cu care pornește aplicația
+
+  background.py
+    DIG, DRAW, ERASE, REST,     durata etapelor, în secunde
+    FILL, SOLID
+    delay, hold (în ROUTES)     când pornește și cât stă fiecare traseu
+    LINE_WIDTH, DOT_RADIUS      grosimea liniei și mărimea punctelor
+    FRAME_MS                    pauza dintre cadre; mai mare = mai puțin
+                                procesor, dar mișcare mai puțin fluidă
+
+  theme.py
+    THEMES                      toate culorile
+    FONTS                       fonturile încercate, în ordine
+
+
+======================================================================
+8. LIMITĂRI DE ȘTIUT
+======================================================================
+
+  - Setările se pierd la închiderea aplicației. Nu se salvează în fișier.
+  - Dacă redimensionezi fereastra în timpul jocului, labirintul își schimbă
+    mărimea abia la următorul GENERATE.
+  - Fereastra este în engleză, iar consola (main.py) în română.
+  - Pe calculatoarele fără Arial Narrow textul arată puțin diferit.
+  - Este nevoie de un Python cu tkinter. Dacă apare eroarea "No module named
+    '_tkinter'", pe Mac cu Homebrew se instalează pachetul python-tk cu
+    aceeași versiune ca Python-ul.
