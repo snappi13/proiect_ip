@@ -28,10 +28,14 @@ def border_doors(rows, cols):
     }
 
 
-def generate(rows, cols, exit_min=0.5):
+def generate(rows, cols, exit_min=0.5, order=None):
     """Construiește un labirint perfect (exact un drum între oricare două celule)
     prin DFS cu stivă. S și E sunt uși în peretele exterior (intrarea și ieșirea).
-    Întoarce (maze, path), unde path e drumul de la S la E."""
+    Întoarce (maze, path), unde path e drumul de la S la E.
+    Dacă primește lista `order`, pune în ea celulele prin care trece DFS-ul, în ordine,
+    inclusiv întoarcerile din fundături (pentru animație)."""
+    if order is None:
+        order = []
     if rows < 5 or cols < 5 or rows % 2 == 0 or cols % 2 == 0:
         raise ValueError("Dimensiunile trebuie să fie numere impare, de cel puțin 5")
 
@@ -50,6 +54,7 @@ def generate(rows, cols, exit_min=0.5):
     parent = {start: None}  
     depth = {start: 0}     
     stack = [start]
+    order.append(start)
 
     while stack:
         r, c = stack[-1]
@@ -68,8 +73,11 @@ def generate(rows, cols, exit_min=0.5):
             parent[(nr, nc)] = (r, c)
             depth[(nr, nc)] = depth[(r, c)] + 1
             stack.append((nr, nc))
+            order.append((nr, nc))
         else:
             stack.pop()  # ne întoarcem la celula anterioară
+            if stack:
+                order.append(stack[-1])
 
     # 
     exit_doors = [door for side, side_doors in doors.items() if side != start_side
@@ -104,8 +112,9 @@ def build_path(parent, end):
     return path
 
 
-def generate_level(level):
-    """Generează un labirint de mărime aleatoare pentru nivelul dat."""
+def generate_level(level, order=None):
+    """Generează un labirint de mărime aleatoare pentru nivelul dat.
+    `order` e la fel ca la generate."""
     rows = random_odd(*level["rows"])
     cols = random_odd(*level["cols"])
-    return generate(rows, cols, level["exit_min"])
+    return generate(rows, cols, level["exit_min"], order)
